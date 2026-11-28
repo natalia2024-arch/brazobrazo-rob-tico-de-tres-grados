@@ -1,5 +1,5 @@
-"""Paso 5: trayectorias articulares quinticas y referencias cartesianas.
-Python 3 + NumPy, SymPy, Matplotlib. No se comunica con hardware.
+"""Paso 6: Lagrange parametrico y ejemplo de barras equivalentes.
+Requiere NumPy, SymPy y Matplotlib. No controla hardware.
 """
 from pathlib import Path
 import csv
@@ -10,227 +10,247 @@ import sympy as sp
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from modelo_base import parametros, fk, jac, ik, DEG
+from modelo_cinematico import parametros, fk, jac, DEG
 
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'resultados_python';FIG=ROOT/'figuras'
-SEEDS=np.array([[0,45,-90],[-35,45,-90],[-35,20,-65],[-35,45,-90],
-                [35,45,-90],[35,20,-65],[35,45,-90],[0,45,-90]])*DEG
-NAMES=['Reposo','Aproximacion origen','Recogida','Elevacion origen',
-       'Traslado','Entrega','Retirada','Retorno']
-PHASES=[(0,1,0,'Aproximacion origen'),(1,2,0,'Descenso origen'),
-        (2,2,1,'Espera cierre'),(2,3,1,'Elevacion origen'),(3,4,1,'Traslado'),
-        (4,5,1,'Descenso entrega'),(5,5,0,'Espera apertura'),
-        (5,6,0,'Retirada'),(6,7,0,'Retorno')]
 
 
-def perfil(qi,qf,T,t):
-    u=np.clip(np.asarray(t)/T,0,1);d=np.asarray(qf)-qi
-    s=10*u**3-15*u**4+6*u**5
-    sd=(30*u**2-60*u**3+30*u**4)/T
-    sdd=(60*u-180*u**2+120*u**3)/T**2
-    sj=(60-360*u+360*u**2)/T**3
-    return np.asarray(qi)+np.outer(s,d),np.outer(sd,d),np.outer(sdd,d),np.outer(sj,d)
+def geometria(s38=1,s32=-1,es3d=False):
+    p=parametros(s38,s32,es3d);p.update(delta38=.038*s38,delta32=.032*s32);return p
 
 
-def duracion(qi,qf,vmax,amax,Ts=.01,Tmin=.5):
-    d=np.abs(np.asarray(qf)-qi)
-    tv=float(np.max((15/8)*d/vmax));ta=float(np.max(np.sqrt((10/np.sqrt(3))*d/amax)))
-    req=max(Tmin,tv,ta);n=max(1,math.ceil(req/Ts-1e-10));T=n*Ts
-    vp=(15/8)*d/T;ap=(10/np.sqrt(3))*d/T**2
-    assert T>=req-1e-10 and np.all(vp<=vmax*(1+1e-10)) and np.all(ap<=amax*(1+1e-10))
-    return T,n,vp,ap
+def parametros_dyn(p,J0,mp=0.):
+    assert J0>0 and mp>=0
+    ell=np.array([p['a'],0,p['delta32']])
+    return dict(J0=J0,m2=1.070,m3=.300,mp=mp,g=9.81,
+                r2=-ell/2,I2=(1.070/12)*((ell@ell)*np.eye(3)-np.outer(ell,ell)),
+                r3=np.array([p['b']/2,0,0]),I3=.300*p['b']**2/12*np.diag([0,1,1]),
+                rp=np.array([p['b'],0,0]),Bv=np.zeros((3,3)))
 
 
-def jdot(q,qd,p):
-    Jv,_,_,rho=jac(q,p);v=Jv@qd;q1,q2,q3=q;c,s=math.cos(q1),math.sin(q1)
-    b=q2+q3;bd=qd[1]+qd[2];zeta=p['a']*math.sin(q2)+p['b']*math.sin(b)
-    rd=-zeta*qd[1]-p['b']*math.sin(b)*qd[2]
-    zd=rho*qd[1]+p['b']*math.cos(b)*qd[2]
-    D=np.array([[-v[1],s*qd[0]*zeta-c*zd,s*qd[0]*p['b']*math.sin(b)-c*p['b']*math.cos(b)*bd],
-                [v[0],-c*qd[0]*zeta-s*zd,-c*qd[0]*p['b']*math.sin(b)-s*p['b']*math.cos(b)*bd],
-                [0,rd,-p['b']*math.sin(b)*bd]])
-    W=np.array([[0,c*qd[0],c*qd[0]],[0,s*qd[0],s*qd[0]],[0,0,0.]])
-    return D,W
+def masa_gravedad(q,p,d,detalle=False):
+    q1,q2,q3=q;c,s=np.cos(q1),np.sin(q1);beta=q2+q3
+    z0=np.array([0,0,1]);z1=np.array([s,-c,0]);O1=np.array([0,0,p['h']])
+    R2=np.array([[c*np.cos(q2),-c*np.sin(q2),s],[s*np.cos(q2),-s*np.sin(q2),-c],
+                 [np.sin(q2),np.cos(q2),0]])
+    R3=np.array([[c*np.cos(beta),-c*np.sin(beta),s],[s*np.cos(beta),-s*np.sin(beta),-c],
+                 [np.sin(beta),np.cos(beta),0]])
+    E=O1+p['d']*z1+p['a']*R2[:,0]
+    C2=E+R2@d['r2'];C3=E+R3@d['r3'];P=E+R3@d['rp']
+    V2=np.column_stack([np.cross(z0,C2),np.cross(z1,C2-O1),np.zeros(3)])
+    W2=np.column_stack([z0,z1,np.zeros(3)])
+    V3=np.column_stack([np.cross(z0,C3),np.cross(z1,C3-O1),np.cross(z1,C3-E)])
+    W3=np.column_stack([z0,z1,z1])
+    VP=np.column_stack([np.cross(z0,P),np.cross(z1,P-O1),np.cross(z1,P-E)])
+    M=d['J0']*np.diag([1,0,0])+d['m2']*(V2.T@V2)+W2.T@(R2@d['I2']@R2.T)@W2
+    M=M+d['m3']*(V3.T@V3)+W3.T@(R3@d['I3']@R3.T)@W3+d['mp']*(VP.T@VP)
+    M=(M+M.T)/2;gz=np.array([0,0,d['g']])
+    G=d['m2']*V2.T@gz+d['m3']*V3.T@gz+d['mp']*VP.T@gz
+    U=d['g']*(d['m2']*C2[2]+d['m3']*C3[2]+d['mp']*P[2])
+    if detalle:return M,G,U,dict(C2=C2,C3=C3,P=P,E=E,O1=O1,S=O1+p['delta38']*z1,R2=R2,R3=R3)
+    return M,G,U
 
 
-def planificar(p,Ts=.01):
-    vmax=np.array([15,10,10])*DEG;amax=np.array([30,20,20])*DEG
-    targets=np.array([fk(q,p)[:3,3] for q in SEEDS]);rotations=[fk(q,p)[:3,:3] for q in SEEDS]
-    Q=[];qref=SEEDS[0];errik=[]
-    for pos,R in zip(targets,rotations):
-        sols,_=ik(pos,p,qref=qref,Rd=R);assert sols
-        qref=sols[0];Q.append(qref);errik.append(np.linalg.norm(fk(qref,p)[:3,3]-pos))
-    Q=np.array(Q);arrays=[];fases=[];tick=0
-    for k,(i,j,g,nombre) in enumerate(PHASES):
-        if i==j:T=1.;n=round(T/Ts);pv=np.zeros(3);pa=pv.copy()
-        else:T,n,pv,pa=duracion(Q[i],Q[j],vmax,amax,Ts)
-        t=np.arange(n+1)*Ts;q,qd,qdd,jerk=perfil(Q[i],Q[j],T,t)
-        fases.append(dict(id=k+1,nombre=nombre,tipo='espera' if i==j else 'movimiento',
-                          origen=i,destino=j,inicio_s=tick*Ts,fin_s=(tick+n)*Ts,duracion_s=T,
-                          garra_ref=g,pico_vel_deg_s=(pv/DEG).tolist(),pico_acel_deg_s2=(pa/DEG).tolist()))
-        # Se elimina el extremo anterior: la union pertenece a la fase siguiente.
-        take=slice(None,-1) if k<len(PHASES)-1 else slice(None)
-        arrays.append(((tick+np.arange(n+1))[take]*Ts,q[take],qd[take],qdd[take],jerk[take],
-                       np.full(len(t[take]),k+1),np.full(len(t[take]),g)))
-        tick+=n
-    t,q,qd,qdd,jerk,phase,g=[np.concatenate([a[i] for a in arrays]) for i in range(7)]
-    pos=[];vel=[];acc=[];omega=[];alpha=[];sigma=[];kappa=[]
-    for a,b,c in zip(q,qd,qdd):
-        T=fk(a,p);Jv,Jw,_,_=jac(a,p);D,W=jdot(a,b,p);sv=np.linalg.svd(Jv,compute_uv=False)
-        pos.append(T[:3,3]);vel.append(Jv@b);acc.append(Jv@c+D@b)
-        omega.append(Jw@b);alpha.append(Jw@c+W@b);sigma.append(sv[-1]);kappa.append(sv[0]/sv[-1])
-    tr=dict(t=t,q=q,qd=qd,qdd=qdd,jerk=jerk,phase=phase,g=g,pos=np.array(pos),
-            vel=np.array(vel),acc=np.array(acc),omega=np.array(omega),alpha=np.array(alpha),
-            sigma=np.array(sigma),kappa=np.array(kappa),beta=q[:,1]+q[:,2],Q=Q,P=targets,
-            fases=fases,vmax=vmax,amax=amax,Ts=Ts,error_ik=float(max(errik)))
-    tr['eventos']=[dict(t_s=0.,accion='solicitar_apertura',garra_ref=0),
-                   dict(t_s=fases[2]['inicio_s'],accion='solicitar_cierre',garra_ref=1),
-                   dict(t_s=fases[6]['inicio_s'],accion='solicitar_apertura',garra_ref=0)]
-    assert len(t)==3828 and abs(t[-1]-38.27)<1e-10
-    assert np.all(q>=p['qmin']-1e-9) and np.all(q<=p['qmax']+1e-9)
-    assert np.all(np.max(np.abs(qd),axis=0)<=vmax*(1+1e-9))
-    assert np.all(np.max(np.abs(qdd),axis=0)<=amax*(1+1e-9))
-    assert np.max(np.abs(tr['beta']+np.pi/4))<1e-8
-    assert np.min(tr['sigma'])>1e-12 and np.min(tr['pos'][:,2])>0
-    assert np.max(np.abs(np.diff(t)-Ts))<1e-10
-    for f in fases:
-        a,b,c,_=perfil(Q[f['origen']],Q[f['destino']],f['duracion_s'],[0,f['duracion_s']])
-        assert np.linalg.norm(a[0]-Q[f['origen']])<1e-12 and np.linalg.norm(a[1]-Q[f['destino']])<1e-12
-        assert np.max(np.abs(b))<1e-12 and np.max(np.abs(c))<1e-12
-    for e in tr['eventos']:
-        idx=np.argmin(abs(t-e['t_s']));assert abs(t[idx]-e['t_s'])<1e-10
-        assert g[idx]==e['garra_ref'] and np.linalg.norm(qd[idx])<1e-10 and np.linalg.norm(qdd[idx])<1e-10
-    assert np.linalg.norm(q[0]-q[-1])<1e-10 and g[0]==g[-1]==0
-    return tr
+def dinamica(q,qd,p,d):
+    M,G,U=masa_gravedad(q,p,d);der=np.zeros((3,3,3));h=1e-20
+    for k in range(3):
+        qc=np.array(q,dtype=complex);qc[k]+=1j*h
+        der[:,:,k]=masa_gravedad(qc,p,d)[0].imag/h
+    C=np.zeros((3,3))
+    for i in range(3):
+        for j in range(3):
+            C[i,j]=sum(.5*(der[i,j,k]+der[i,k,j]-der[k,j,i])*qd[k] for k in range(3))
+    return M,C,G,U,der
+
+
+def reducida(q,qd,p,d):
+    a,L,dd,b1,b2=p['a'],p['b'],p['d'],p['delta38'],p['delta32']
+    m2,m3,mp=d['m2'],d['m3'],d['mp'];A=a*a*(m2/3+m3+mp);B=a*L*(m3/2+mp)
+    D=L*L*(m3/3+mp);H=m2*((b1+b2/2)**2+b2*b2/12)+(m3+mp)*dd*dd
+    E=a*(m2*(b1/2+b2/3)+dd*(m3+mp));F=dd*L*(m3/2+mp)
+    P=d['g']*a*(m2/2+m3+mp);Q=d['g']*L*(m3/2+mp)
+    q1,q2,q3=q;v1,v2,v3=qd;beta=q2+q3;c2=np.cos(q2);s2=np.sin(q2);cb=np.cos(beta);sb=np.sin(beta)
+    f=d['J0']+H+A*c2*c2+2*B*c2*cb+D*cb*cb
+    M=np.array([[f,-E*s2-F*sb,-F*sb],[-E*s2-F*sb,A+2*B*np.cos(q3)+D,B*np.cos(q3)+D],
+                [-F*sb,B*np.cos(q3)+D,D]])
+    f2=-A*np.sin(2*q2)-2*B*np.sin(2*q2+q3)-D*np.sin(2*beta)
+    f3=-2*B*c2*sb-D*np.sin(2*beta)
+    v=np.array([f2*v1*v2+f3*v1*v3-E*c2*v2*v2-F*cb*(v2+v3)**2,
+                -.5*f2*v1*v1-B*np.sin(q3)*(2*v2*v3+v3*v3),
+                -.5*f3*v1*v1+B*np.sin(q3)*v2*v2])
+    G=np.array([0,P*c2+Q*cb,Q*cb]);return M,v,G
 
 
 def simbolico():
-    u=sp.symbols('u',real=True);s=10*u**3-15*u**4+6*u**5
-    sd=sp.diff(s,u);sdd=sp.diff(sd,u)
-    assert s.subs(u,0)==0 and s.subs(u,1)==1
-    assert all(expr.subs(u,v)==0 for expr in [sd,sdd] for v in [0,1])
-    assert sd.subs(u,sp.Rational(1,2))==sp.Rational(15,8)
-    uc=(3-sp.sqrt(3))/6;assert sp.simplify(sdd.subs(u,uc)-10/sp.sqrt(3))==0
-    return dict(extremos_quintico=True,maximo_velocidad_15_8=True,maximo_aceleracion_10_raiz3=True)
+    q2,q3,w1,w2,w3=sp.symbols('q2 q3 w1 w2 w3',real=True)
+    A,B,D,H,E,F,J0,P,Q=sp.symbols('A B D H E F J0 P Q',real=True)
+    beta=q2+q3;f=J0+H+A*sp.cos(q2)**2+2*B*sp.cos(q2)*sp.cos(beta)+D*sp.cos(beta)**2
+    M=sp.Matrix([[f,-E*sp.sin(q2)-F*sp.sin(beta),-F*sp.sin(beta)],
+      [-E*sp.sin(q2)-F*sp.sin(beta),A+2*B*sp.cos(q3)+D,B*sp.cos(q3)+D],
+      [-F*sp.sin(beta),B*sp.cos(q3)+D,D]])
+    w=sp.Matrix([w1,w2,w3]);qs=[sp.Symbol('q1',real=True),q2,q3]
+    K=(w.T*M*w)[0]/2;U=P*sp.sin(q2)+Q*sp.sin(beta)
+    vel=(M*w).jacobian(qs)*w-sp.Matrix([sp.diff(K,q) for q in qs])
+    f2=sp.diff(f,q2);f3=sp.diff(f,q3)
+    va=sp.Matrix([f2*w1*w2+f3*w1*w3-E*sp.cos(q2)*w2**2-F*sp.cos(beta)*(w2+w3)**2,
+                 -.5*f2*w1**2-B*sp.sin(q3)*(2*w2*w3+w3**2),-.5*f3*w1**2+B*sp.sin(q3)*w2**2])
+    assert all(sp.simplify(sp.expand(x))==0 for x in vel-va)
+    G=sp.Matrix([0,P*sp.cos(q2)+Q*sp.cos(beta),Q*sp.cos(beta)])
+    assert sp.simplify(sp.Matrix([sp.diff(U,q) for q in qs])-G)==sp.zeros(3,1)
+    assert sp.simplify(sp.diff(f,q2)-(-A*sp.sin(2*q2)-2*B*sp.sin(2*q2+q3)-D*sp.sin(2*beta)))==0
+    return dict(v_lagrange_cerrado=True,gravedad_gradiente_U=True,derivada_f2=True)
 
 
-def exportar(tr):
-    cols=['t_s','q1_rad','q2_rad','q3_rad','qd1_rad_s','qd2_rad_s','qd3_rad_s',
-          'qdd1_rad_s2','qdd2_rad_s2','qdd3_rad_s2','x_m','y_m','z_m','vx_m_s','vy_m_s','vz_m_s',
-          'ax_m_s2','ay_m_s2','az_m_s2','beta_rad','sigma_min_m_rad','kappa','garra_ref','fase_id']
-    M=np.column_stack([tr['t'],tr['q'],tr['qd'],tr['qdd'],tr['pos'],tr['vel'],tr['acc'],
-                       tr['beta'],tr['sigma'],tr['kappa'],tr['g'],tr['phase']])
-    with (OUT/'referencias.csv').open('w',newline='') as f:
-        w=csv.writer(f);w.writerow(cols);w.writerows(M)
-    with (OUT/'puntos.csv').open('w',newline='') as f:
-        w=csv.writer(f);w.writerow(['id','nombre','q1_deg','q2_deg','q3_deg','x_mm','y_mm','z_mm'])
-        for i in range(8):w.writerow([i,NAMES[i],*(tr['Q'][i]/DEG),*(tr['P'][i]*1000)])
-    fields=['id','nombre','tipo','inicio_s','fin_s','duracion_s','garra_ref','origen','destino']
-    with (OUT/'fases.csv').open('w',newline='') as f:
-        w=csv.DictWriter(f,fieldnames=fields,extrasaction='ignore');w.writeheader();w.writerows(tr['fases'])
-    with (OUT/'eventos.csv').open('w',newline='') as f:
-        w=csv.DictWriter(f,fieldnames=['t_s','accion','garra_ref']);w.writeheader();w.writerows(tr['eventos'])
+def validar_estado(q,qd,qdd,p,d):
+    M,C,G,U,der=dinamica(q,qd,p,d);Ma,va,Ga=reducida(q,qd,p,d)
+    Mdot=sum(der[:,:,k]*qd[k] for k in range(3));S=Mdot-2*C
+    tau=M@qdd+C@qd+G+d['Bv']@qd
+    recovered=np.linalg.solve(M,tau-C@qd-G-d['Bv']@qd)
+    energy_rate=qd@(M@qdd)+.5*qd@Mdot@qd+G@qd
+    return dict(M_cerrada=float(np.linalg.norm(M-Ma)),v_cerrado=float(np.linalg.norm(C@qd-va)),
+                G_cerrada=float(np.linalg.norm(G-Ga)),simetria=float(np.linalg.norm(M-M.T)),
+                skew=float(np.linalg.norm(S+S.T)),inversa_directa=float(np.linalg.norm(qdd-recovered)),
+                balance_potencia=float(abs(tau@qd-qd@d['Bv']@qd-energy_rate))),np.linalg.eigvalsh(M)[0]
 
 
-def graficas(tr):
+def registrar_cad():
+    # Se conservan los registros recibidos SIN asignarlos a los cuerpos dinamicos.
+    filas=[['A_actualizado_sin_asociacion',None,None,None,455920.15,453238.12,388405.80,-354.57,1672.89,0.],
+           ['B_conjunto_CAD_1216_24g',-41.20,35.62,885.37,6805829.,9246747.71,8169411.44,-2945658.86,2542171.53,-2252561.27],
+           ['C_componente_seleccionado_previo',-181.97,98.29,826.52,105467.31,199588.20,168051.78,-50950.49,-49798.85,21559.50]]
+    with (ROOT/'datos_referencia/registros_CAD_no_asignados.csv').open('w',newline='') as f:
+        w=csv.writer(f);w.writerow(['id','X_global_mm','Y_global_mm','Z_global_mm',
+            'Ixx_gmm2','Iyy_gmm2','Izz_gmm2','Ixy_gmm2','Ixz_gmm2','Iyz_gmm2']);w.writerows(filas)
+
+
+def figuras(p,cases,t,q):
     plt.rcParams.update({'font.family':'DejaVu Sans','font.size':10})
-    colors=['#175e91','#db781c','#2a874a'];t=tr['t']
-    fig=plt.figure(figsize=(10.7,4.7),layout='constrained')
-    ax=fig.add_subplot(121,projection='3d');P=tr['pos']*1000
-    ax.plot(*P.T,color=colors[0],lw=2);ax.set(xlabel='x [mm]',ylabel='y [mm]',zlabel='',title='a) Recorrido del punto terminal')
-    ax.text2D(.01,.60,'z [mm]',rotation=90,transform=ax.transAxes)
-    ax.set_box_aspect((1,1.6,.7));ax.view_init(23,36)
-    ids=[0,1,2,4,5];texts=['P0/P7','P1/P3','P2','P4/P6','P5']
-    for i,txt in zip(ids,texts):
-        xyz=tr['P'][i]*1000;ax.scatter(*xyz,color='#a42722',s=23)
-        ax.text(xyz[0]+2,xyz[1]+4,xyz[2]+3,txt,fontsize=8)
-    ax=fig.add_subplot(122);ax.plot(P[:,0],P[:,1],color=colors[0],lw=1.7)
-    for i,txt in zip(ids,texts):
-        xy=tr['P'][i,:2]*1000;ax.scatter(*xy,color='#a42722',s=20)
-        offset={0:(8,6),1:(-48,6),2:(8,6),4:(-44,-12),5:(8,7)}[i]
-        ax.annotate(txt,xy,xytext=offset,textcoords='offset points',fontsize=9)
-    ax.set(xlabel='x [mm]',ylabel='y [mm]',title='b) Vista superior; ida y vuelta se superponen')
-    ax.axis('equal');ax.grid(alpha=.25)
-    fig.savefig(FIG/'recorrido.pdf',bbox_inches='tight');fig.savefig(FIG/'recorrido.png',dpi=180,bbox_inches='tight');plt.close(fig)
-    def sombrear(ax):
-        for f in tr['fases']:
-            if f['tipo']=='espera':ax.axvspan(f['inicio_s'],f['fin_s'],color='#9c9c9c',alpha=.18)
-        for f in tr['fases'][:-1]:ax.axvline(f['fin_s'],color='#52616b',lw=.6,ls=':',alpha=.6)
-        ax.grid(alpha=.2);ax.set_xlim(t[0],t[-1])
-    fig,axs=plt.subplots(3,1,figsize=(9.5,7.6),sharex=True,layout='constrained')
-    for ax,vals,label in zip(axs,[tr['q']/DEG,tr['qd']/DEG,tr['qdd']/DEG],
-                              ['q [grados]','qd [grados/s]','qdd [grados/s²]']):
-        for i,col in enumerate(colors):ax.plot(t,vals[:,i],color=col,label=['Base','Hombro','Codo'][i])
-        ax.set_ylabel(label);sombrear(ax)
-    axs[0].set_title('Referencias articulares; pausas sombreadas');axs[0].legend(loc='upper right',ncol=3)
+    d=parametros_dyn(p,5e-4,.06);_,_,_,geo=masa_gravedad(np.array([25,35,-75])*DEG,p,d,True)
+    fig=plt.figure(figsize=(11,4.6),layout='constrained');ax=fig.add_subplot(121,projection='3d')
+    S,E,P,C2,C3=[geo[v]*1000 for v in ['S','E','P','C2','C3']]
+    ax.plot(*np.array([S,E]).T,color='#175e91',lw=5);ax.plot(*np.array([E,P]).T,color='#2a874a',lw=5)
+    for pt,name,color in [(S,'S','#444444'),(E,'E','#444444'),(C2,'C2','#b23222'),(C3,'C3','#b23222'),(P,'PT / mp','#722b91')]:
+        ax.scatter(*pt,color=color,s=25)
+        offset=np.array([-45,-4,-12]) if name=='PT / mp' else np.array([3,2,4])
+        ax.text(*(pt+offset),name,fontsize=9)
+    o=geo['O1']*1000;ax.plot([0,0],[0,0],[0,p['h']*1000],color='#777777',lw=3)
+    ax.text(-8,-22,50,'J0',fontsize=10);ax.set(xlabel='x [mm]',ylabel='y [mm]',zlabel='',title='a) Cuerpos equivalentes; masas en sus COM')
+    ax.text2D(.01,.6,'z [mm]',rotation=90,transform=ax.transAxes);ax.view_init(24,-55);ax.set_box_aspect((1.4,.7,1))
+    ax=fig.add_subplot(122)
+    eR=np.array([math.cos(25*DEG),math.sin(25*DEG),0])
+    for puntos,color in [([S,E],'#175e91'),([E,P],'#2a874a')]:
+        pp=np.array(puntos);ax.plot(pp@eR,pp[:,2],color=color,lw=4)
+    for pt,name,color in [(S,'S','#444444'),(E,'E','#444444'),(C2,'C2: m2','#b23222'),(C3,'C3: m3','#b23222'),(P,'PT: mp','#722b91')]:
+        rr=pt@eR;ax.scatter(rr,pt[2],color=color,s=30);ax.annotate(name,(rr,pt[2]),xytext=(3,9),textcoords='offset points',fontsize=9)
+    ax.set(xlabel='Proyección radial [mm]',ylabel='z [mm]',title='b) Proyección en el plano del brazo')
+    ax.axis('equal');ax.grid(alpha=.2)
+    fig.savefig(FIG/'centros_masa.pdf',bbox_inches='tight');fig.savefig(FIG/'centros_masa.png',dpi=180,bbox_inches='tight');plt.close(fig)
+    colors=['#5e6871','#175e91','#d47722'];labels=['0 g','60 g supuestos','80 g supuestos']
+    fig,axs=plt.subplots(3,1,figsize=(9.4,7.4),sharex=True,layout='constrained')
+    for i,ax in enumerate(axs):
+        for c,(row,col) in enumerate(zip(cases,colors)):ax.plot(t,row['tau'][:,i],color=col,label=labels[c])
+        ax.set_ylabel(['Base [N m]','Hombro [N m]','Codo [N m]'][i]);ax.grid(alpha=.25)
+    axs[0].legend(loc='lower center',bbox_to_anchor=(.5,1.01),ncol=3);axs[0].set_title('Torques articulares ideales: barras, J0 = 0.0005 kg m² supuesto',pad=32)
     axs[-1].set_xlabel('Tiempo [s]')
-    fig.savefig(FIG/'perfiles_articulares.pdf',bbox_inches='tight');fig.savefig(FIG/'perfiles_articulares.png',dpi=180,bbox_inches='tight');plt.close(fig)
-    fig,axs=plt.subplots(3,1,figsize=(9.5,7.6),sharex=True,layout='constrained')
-    for ax,vals,label in zip(axs,[tr['pos']*1000,tr['vel']*1000,tr['acc']*1000],
-                              ['Posición [mm]','Velocidad [mm/s]','Aceleración [mm/s²]']):
-        for i,col in enumerate(colors):ax.plot(t,vals[:,i],color=col,label=['x','y','z'][i])
-        ax.set_ylabel(label);sombrear(ax)
-    axs[0].set_title('Referencias cartesianas calculadas con el modelo');axs[0].legend(loc='upper right',ncol=3)
+    fig.savefig(FIG/'torques_cargas.pdf',bbox_inches='tight');fig.savefig(FIG/'torques_cargas.png',dpi=180,bbox_inches='tight');plt.close(fig)
+    row=cases[1]
+    fig,axs=plt.subplots(3,1,figsize=(9.4,7.4),sharex=True,layout='constrained')
+    for i,ax in enumerate(axs):
+        for key,col,label in [('tauM','#175e91','M qdd'),('tauC','#d47722','v = C qd'),('tauG','#2a874a','G')]:
+            ax.plot(t,row[key][:,i],color=col,label=label)
+        ax.set_ylabel(['Base [N m]','Hombro [N m]','Codo [N m]'][i]);ax.grid(alpha=.25)
+    axs[0].legend(loc='lower center',bbox_to_anchor=(.5,1.01),ncol=3);axs[0].set_title('Descomposición del torque; carga puntual supuesta de 60 g',pad=32)
     axs[-1].set_xlabel('Tiempo [s]')
-    fig.savefig(FIG/'perfiles_cartesianos.pdf',bbox_inches='tight');fig.savefig(FIG/'perfiles_cartesianos.png',dpi=180,bbox_inches='tight');plt.close(fig)
-    fig,axs=plt.subplots(3,1,figsize=(9.5,7.4),sharex=True,layout='constrained')
-    axs[0].step(t,tr['g'],where='post',color=colors[0],lw=1.8);axs[0].set(ylim=(-.15,1.2),yticks=[0,1],ylabel='Garra ref.')
-    axs[0].set_title('0: solicitar apertura; 1: solicitar cierre (sin detección de agarre)')
-    for e in tr['eventos'][1:]:
-        axs[0].axvline(e['t_s'],ls='--',color=colors[1],lw=1)
-        axs[0].text(e['t_s']+.3,.55,f"{e['t_s']:.2f} s",color=colors[1],fontsize=9)
-    axs[1].plot(t,tr['beta']/DEG,color=colors[0]);axs[1].set(ylim=(-46,-44),ylabel='q2 + q3 [grados]')
-    axs[2].plot(t,1000*tr['sigma'],color=colors[0]);axs[2].set_ylabel('sigma min [mm/rad]',color=colors[0])
-    twin=axs[2].twinx();twin.plot(t,tr['kappa'],color=colors[1],ls='--');twin.set_ylabel('Condición κ',color=colors[1])
-    for ax in axs:sombrear(ax)
+    fig.savefig(FIG/'desglose_torques.pdf',bbox_inches='tight');fig.savefig(FIG/'desglose_torques.png',dpi=180,bbox_inches='tight');plt.close(fig)
+    fig,axs=plt.subplots(3,1,figsize=(9.4,7.4),sharex=True,layout='constrained')
+    for row,col,label in zip(cases,colors,labels):
+        axs[0].plot(t,row['K'],color=col,label=label)
+        axs[1].plot(t,row['U']-row['U'][0],color=col)
+        axs[2].plot(t,row['power'],color=col)
+    for ax,yl in zip(axs,['K [J]','U - U(0) [J]','Potencia mecánica [W]']):ax.set_ylabel(yl);ax.grid(alpha=.25)
+    axs[0].legend(loc='lower center',bbox_to_anchor=(.5,1.01),ncol=3);axs[0].set_title('Energía y potencia ideales; no consumo eléctrico medido',pad=32)
     axs[-1].set_xlabel('Tiempo [s]')
-    fig.savefig(FIG/'secuencia_regularidad.pdf',bbox_inches='tight');fig.savefig(FIG/'secuencia_regularidad.png',dpi=180,bbox_inches='tight');plt.close(fig)
+    fig.savefig(FIG/'energia_potencia.pdf',bbox_inches='tight');fig.savefig(FIG/'energia_potencia.png',dpi=180,bbox_inches='tight');plt.close(fig)
 
 
 def main():
-    OUT.mkdir(exist_ok=True);FIG.mkdir(exist_ok=True)
-    sym=simbolico();rng=np.random.default_rng(20261128)
-    err=dict(Jvd_FD_m_rad_s=0.,Jwd_FD=0.,acel_derivada_v_m_s2=0.,acel_FK_m_s2=0.)
-    count=0;accFK=0;dt=1e-6;h2=1e-4
-    planes=[];nominal=None
+    OUT.mkdir(exist_ok=True);FIG.mkdir(exist_ok=True);sim=simbolico();rng=np.random.default_rng(20261128)
+    errs={};eigmin=float('inf');n=0;dfd=1e-6;errGfd=0.;errEL=0.;errYaw=0.;errHeight=0.
     for es3d in [False,True]:
         for s38,s32 in [(1,1),(1,-1),(-1,1),(-1,-1)]:
-            p=parametros(s38,s32,es3d);tr=planificar(p)
-            planes.append(dict(s38=s38,s32=s32,a2_mm=p['a']*1000,d_mm=p['d']*1000,
-                  duracion_s=float(tr['t'][-1]),muestras=len(tr['t']),sigma_min_m_rad=float(min(tr['sigma'])),
-                  altura_min_mm=float(min(tr['pos'][:,2])*1000),error_ik_m=tr['error_ik']))
-            if s38==1 and s32==-1 and not es3d:nominal=tr
-            for k in range(250):
+            p=geometria(s38,s32,es3d)
+            for j in range(250):
+                mp=[0.,.06,.08][j%3];d=parametros_dyn(p,5e-4,mp)
                 q=rng.uniform(p['qmin'],p['qmax']);qd=rng.normal(size=3);qdd=rng.normal(size=3)
-                D,W=jdot(q,qd,p);Jp,Wp,_,_=jac(q+dt*qd,p);Jm,Wm,_,_=jac(q-dt*qd,p)
-                err['Jvd_FD_m_rad_s']=max(err['Jvd_FD_m_rad_s'],float(np.linalg.norm(D-(Jp-Jm)/(2*dt))))
-                err['Jwd_FD']=max(err['Jwd_FD'],float(np.linalg.norm(W-(Wp-Wm)/(2*dt))))
-                Jv=jac(q,p)[0];acc=Jv@qdd+D@qd
-                qp=q+dt*qd+.5*dt**2*qdd;qm=q-dt*qd+.5*dt**2*qdd
-                afd=(jac(qp,p)[0]@(qd+dt*qdd)-jac(qm,p)[0]@(qd-dt*qdd))/(2*dt)
-                err['acel_derivada_v_m_s2']=max(err['acel_derivada_v_m_s2'],float(np.linalg.norm(afd-acc)))
-                if k<50:
-                    qp=q+h2*qd+.5*h2**2*qdd;qm=q-h2*qd+.5*h2**2*qdd
-                    a2=(fk(qp,p)[:3,3]-2*fk(q,p)[:3,3]+fk(qm,p)[:3,3])/h2**2
-                    err['acel_FK_m_s2']=max(err['acel_FK_m_s2'],float(np.linalg.norm(a2-acc)));accFK+=1
-                count+=1
-    assert max(err[k] for k in list(err)[:3])<1e-8 and err['acel_FK_m_s2']<1e-5
-    tr=nominal;exportar(tr);graficas(tr)
-    result=dict(simbolico=sym,escenarios_trayectoria=planes,muestras_verificadas_8_planes=sum(v['muestras'] for v in planes),
-      posturas_aleatorias_Jdot=count,comprobaciones_aceleracion_FK=accFK,errores_maximos=err,
-      plan_principal=dict(duracion_s=float(tr['t'][-1]),muestras=len(tr['t']),Ts_s=tr['Ts'],
-        pico_qd_deg_s=(np.max(abs(tr['qd']),axis=0)/DEG).tolist(),
-        pico_qdd_deg_s2=(np.max(abs(tr['qdd']),axis=0)/DEG).tolist(),
-        altura_min_mm=float(min(tr['pos'][:,2])*1000),altura_max_mm=float(max(tr['pos'][:,2])*1000),
-        rho_min_mm=float((parametros()['a']*math.cos(45*DEG)+parametros()['b']*math.cos(45*DEG))*1000),
-        sigma_min_mm_rad=float(min(tr['sigma'])*1000),condicion_max=float(max(tr['kappa'])),
-        error_beta_deg=float(max(abs(tr['beta']+np.pi/4))/DEG),
-        pico_vel_cart_mm_s=float(max(np.linalg.norm(tr['vel'],axis=1))*1000),
-        pico_acel_cart_mm_s2=float(max(np.linalg.norm(tr['acc'],axis=1))*1000),
-        cierre_ciclo_rad=float(np.linalg.norm(tr['q'][0]-tr['q'][-1])),error_ik_m=tr['error_ik'],
-        fases=tr['fases'],eventos=tr['eventos']),
-      semilla=20261128,matlab_ejecutado=False,
-      alcance='Referencias ilustrativas del modelo; sin seguimiento simulado, sin prueba fisica ni comprobacion de colisiones.')
+                e,mine=validar_estado(q,qd,qdd,p,d);eigmin=min(eigmin,float(mine))
+                for k,v in e.items():errs[k]=max(errs.get(k,0),v)
+                M,C,G,U,der=dinamica(q,qd,p,d);Gfd=[];Kt=[]
+                for k in range(3):
+                    dq=np.eye(3)[k]*dfd;Mp,_,Up=masa_gravedad(q+dq,p,d);Mm,_,Um=masa_gravedad(q-dq,p,d)
+                    Gfd.append((Up-Um)/(2*dfd));Kt.append(.5*qd@(Mp-Mm)@qd/(2*dfd))
+                errGfd=max(errGfd,float(np.linalg.norm(G-np.array(Gfd))))
+                qp=q+dfd*qd+.5*dfd**2*qdd;qm=q-dfd*qd+.5*dfd**2*qdd
+                Mp=masa_gravedad(qp,p,d)[0];Mm=masa_gravedad(qm,p,d)[0]
+                tauFD=(Mp@(qd+dfd*qdd)-Mm@(qd-dfd*qdd))/(2*dfd)-Kt+np.array(Gfd)
+                errEL=max(errEL,float(np.linalg.norm(tauFD-(M@qdd+C@qd+G))))
+                errYaw=max(errYaw,float(np.linalg.norm(der[:,:,0])))
+                if j==0:
+                    pp=p.copy();pp['h']+=.05;Mh,Gh,_=masa_gravedad(q,pp,d)
+                    errHeight=max(errHeight,float(np.linalg.norm(M-Mh)+np.linalg.norm(G-Gh)))
+                n+=1
+    assert errs['M_cerrada']<1e-12 and errs['v_cerrado']<1e-10 and errs['G_cerrada']<1e-12
+    assert errs['skew']<1e-12 and errs['inversa_directa']<1e-9 and eigmin>0
+    assert errGfd<1e-7 and errEL<1e-7 and errs['balance_potencia']<1e-12
+    # Ensayos del evaluador general con COM y tensores sinteticos no uniformes.
+    generic_skew=0.;generic_eig=float('inf')
+    for j in range(200):
+        p=geometria();d=parametros_dyn(p,7e-4,.04)
+        d['r2']=np.array([-.07,.01,-.005]);d['r3']=np.array([.09,.005,.003])
+        d['I2']=np.diag([.002,.003,.004]);d['I3']=np.diag([.0002,.0003,.0004])
+        q=rng.uniform(p['qmin'],p['qmax']);qd=rng.normal(size=3)
+        M,C,G,U,der=dinamica(q,qd,p,d);S=sum(der[:,:,k]*qd[k] for k in range(3))-2*C
+        generic_skew=max(generic_skew,float(np.linalg.norm(S+S.T)));generic_eig=min(generic_eig,float(np.linalg.eigvalsh(M)[0]))
+    assert generic_skew<1e-12 and generic_eig>0
+    refs=np.genfromtxt(ROOT/'datos_referencia/referencias.csv',delimiter=',',names=True)
+    t=refs['t_s'];q=np.column_stack([refs[f'q{i}_rad'] for i in [1,2,3]])
+    qd=np.column_stack([refs[f'qd{i}_rad_s'] for i in [1,2,3]])
+    qdd=np.column_stack([refs[f'qdd{i}_rad_s2'] for i in [1,2,3]])
+    p=geometria();cases=[];audit_error=0.;audits=0
+    for mp in [0.,.06,.08]:
+        d=parametros_dyn(p,5e-4,mp);tauM=[];tauC=[];tauG=[];K=[];Us=[]
+        for k,(a,b,c) in enumerate(zip(q,qd,qdd)):
+            M,v,G=reducida(a,b,p,d);_,_,U=masa_gravedad(a,p,d)
+            tauM.append(M@c);tauC.append(v);tauG.append(G);K.append(.5*b@M@b);Us.append(U)
+            if k%50==0:
+                Mg,Cg,Gg,_,_=dinamica(a,b,p,d)
+                audit_error=max(audit_error,float(np.linalg.norm(M@c+v+G-(Mg@c+Cg@b+Gg))));audits+=1
+        row=dict(mp=mp,tauM=np.array(tauM),tauC=np.array(tauC),tauG=np.array(tauG),K=np.array(K),U=np.array(Us))
+        row['tau']=row['tauM']+row['tauC']+row['tauG'];row['E']=row['K']+row['U'];row['power']=np.sum(row['tau']*qd,axis=1)
+        fields=['t_s']+[f'{prefix}{i}_Nm' for prefix in ['tau','tauM','tauC','tauG'] for i in [1,2,3]]+['K_J','U_J','energia_J','potencia_W']
+        matrix=np.column_stack([t,row['tau'],row['tauM'],row['tauC'],row['tauG'],row['K'],row['U'],row['E'],row['power']])
+        with (OUT/f'torques_mp{round(mp*1000):03d}.csv').open('w',newline='') as f:
+            w=csv.writer(f);w.writerow(fields);w.writerows(matrix)
+        cases.append(row)
+    assert audit_error<1e-12
+    d=parametros_dyn(p,5e-4,.06);M0,C0,G0,U0,_=dinamica(np.array([0,45,-90])*DEG,np.zeros(3),p,d)
+    summary=[]
+    for row in cases:
+        work=float(np.trapezoid(row['power'],t))
+        summary.append(dict(mp_kg=row['mp'],picos_tau_Nm=np.max(abs(row['tau']),axis=0).tolist(),
+                            max_abs_Mqdd_Nm=np.max(abs(row['tauM']),axis=0).tolist(),
+                            max_abs_v_Nm=np.max(abs(row['tauC']),axis=0).tolist(),
+                            max_abs_G_Nm=np.max(abs(row['tauG']),axis=0).tolist(),
+                            trabajo_neto_J=work,delta_energia_J=float(row['E'][-1]-row['E'][0])))
+    registrar_cad();figuras(p,cases,t,q)
+    result=dict(simbolico=sim,posturas_aleatorias_barras=n,escenarios_geometricos=8,
+       cargas_ensayadas_kg=[0,.06,.08],pruebas_genericas_sinteticas=200,errores_maximos=errs,
+       G_gradiente_fd_Nm=errGfd,lagrange_fd_Nm=errEL,M_invariancia_q1=errYaw,M_G_invariancia_altura=errHeight,
+       menor_autovalor_M_kgm2=eigmin,general_skew=generic_skew,general_menor_autovalor_M=generic_eig,
+       auditorias_torques_curvas=audits,error_auditoria_torque_Nm=audit_error,
+       ejemplo=dict(q_deg=[0,45,-90],mp_kg=.06,J0_kgm2=5e-4,M=M0.tolist(),G_Nm=G0.tolist(),U_J=float(U0)),
+       trayectoria=dict(duracion_s=float(t[-1]),muestras=len(t),casos=summary),
+       semilla=20261128,matlab_ejecutado=False,
+       alcance='Dinamica parametrica y barras ilustrativas; parametros inerciales no identificados fisicamente.')
     (ROOT/'verificacion/resultados.json').write_text(json.dumps(result,indent=2,ensure_ascii=False,allow_nan=False)+'\n')
     print(json.dumps(result,indent=2,ensure_ascii=False,allow_nan=False))
 
