@@ -1,57 +1,52 @@
-# Paso 8: LQR, Kalman y LQG del manipulador 3R
+# Diseño mecánico 2.0
 
-Autores: Claudio Paolo Gonzales Lazo; Rodrigo Mormontoy Ruelas; Natalia Siqueira Moraes; Jesus Mauricio Zamata Yquiapaza. UCSP, Control de Manipuladores Robóticos. Docente: Juan Carlos Cutipa.
+El brazo usa perfiles rectangulares de aluminio y piezas impresas en PLA para el pedestal y las uniones. El montaje tiene una base giratoria, un hombro, un codo y una garra con servo SG90. Las [vistas con garra](vistas/) muestran la disposición y el [presupuesto de referencia](presupuesto.csv) registra los componentes con sus precios. Las dos filas de aluminio representan opciones de compra, por lo que se elige una de ellas al totalizar.
 
-## Abrir
+## Planos de fabricación y ensamble
 
-- Overleaf: subir el ZIP, seleccionar main.tex, compilar con pdfLaTeX.
-- MATLAB: abrir matlab/, ejecutar demo_paso8 y verificar_paso8. Requiere Control System Toolbox. No requiere Robust Control Toolbox.
-- Para solo base/hombro con codo ideal fijo: demo_paso8_2gdl. La reducción conserva la masa de los cuerpos y reduce M antes de invertir.
-- Python: `python verificacion/lqg_python.py`. Requiere NumPy, SciPy y Matplotlib.
+Usa el conjunto para ubicar los ejes, el explosionado para identificar cómo se relacionan las piezas y las láminas individuales para reconstruir la geometría. El [índice](planos/indice_planos.json) relaciona cada lámina con su archivo original.
 
-MATLAB y Simulink NO se ejecutaron durante la preparación. Las cifras, matrices y figuras publicadas se calcularon en Python. No se entrega un .slx en este módulo.
+| Lámina | Pieza o función |
+|---|---|
+| [01](planos/01_conjunto.pdf) | Conjunto del manipulador. |
+| [02](planos/02_explosionado.pdf) | Ensamble explosionado. |
+| [03](planos/03_base_inferior.pdf) | Base inferior. |
+| [04](planos/04_base_media.pdf) | Base media. |
+| [05](planos/05_soporte_motor_base.pdf) | Soporte del motor de base. |
+| [06](planos/06_union_motor.pdf) | Unión del soporte de motor. |
+| [07](planos/07_codo_inferior.pdf) | Codo inferior. |
+| [08](planos/08_codo_superior.pdf) | Codo superior. |
+| [09](planos/09_soporte_motor_superior.pdf) | Soporte de motor superior. |
+| [10](planos/10_soporte.pdf) | Soporte. |
+| [11](planos/11_adaptador.pdf) | Adaptador. |
 
-## Diseño
+La reproducción de la geometría parte de las láminas acotadas en PDF. Para abrir las piezas paramétricas o exportarlas directamente a STEP o STL se requiere el ensamble CAD editable.
 
-Estado [q1,q2,q3,v1,v2,v3]; sensores de posición C=[I,0]; torque ARTICULAR en N m. Ángulos en radianes.
+## Parámetros del modelo
 
-Equilibrio q0=[0,45,-90] grados; tau0=[0,1.3812645123,0.2637593193] N m.
+La coordenada `q1` gira la base alrededor de la vertical. Los ejes paralelos del hombro y del codo corresponden a `q2` y `q3`. En el cero geométrico del modelo, ambos eslabones se extienden horizontalmente hacia `+x`. La postura de equilibrio del ensayo de control es `[0, 45, -90]°`.
 
-Modelo no lineal de barras ilustrativas del paso 6: m2=1.070 kg, m3=0.300 kg, J0 supuesto 0.0005 kg m², carga nominal 60 g constante. No incorpora identificación de inercia de motores/transmisión, fricción, holguras ni ruido real del encoder. Los datos CAD aún no están asignados por cuerpo. No copiar estos torques directamente a STEP/DIR.
+| Parámetro | Valor | Uso |
+|---|---:|---|
+| Altura adoptada del eje de hombro | 98,2 mm | Geometría respecto de la mesa. |
+| Separación hombro–codo | 180 mm | Longitud proyectada del eslabón. |
+| Codo a la referencia de herramienta | 181,065 mm | [Cota CAD](vistas/04_cota_terminal_181mm.png). |
+| Desplazamientos axiales | +38 y −32 mm | Convención nominal. El desplazamiento neto es +6 mm. |
+| Masa total pesada | 2,25 kg | Conjunto con pedestal. |
+| Masa del eslabón de hombro | 1,070 kg | Barra equivalente en el modelo. |
+| Masa del tramo terminal | 0,300 kg | Incluye la garra. |
+| Inercia equivalente de base | 0,0005 kg·m² | Valor supuesto en la dinámica. |
+| Cargas puntuales | 0, 60 y 80 g | Escenarios de simulación en la referencia de herramienta. |
+| Abertura de garra reportada | 10–45 mm | Admite geométricamente los diámetros de referencia de 35 y 38 mm. |
 
-Diseño CONTINUO: LQR mediante CARE; Kalman-Bucy mediante CARE dual. Gn(s)K(s), sensibilidad S y complemento T se analizan con las ganancias continuas F,L.
+## Accionamiento del montaje 2.0
 
-Diseño DISCRETO de 10 ms: planta ZOH exacta; LQR mediante DARE con Qd=Ts Qx y Rd=Ts Ru (costo discreto elegido, no costo continuo exacto); Kalman predictor con proceso Qwd calculado por integral exacta del modelo lineal. Las simulaciones comparativas usan Fd,Ld,Nd, no F,L.
+La reducción se expresa en vueltas del motor por una vuelta de la articulación. El giro total describe lo reportado para cada eje. Para las simulaciones se adoptó un intervalo simétrico alrededor del cero geométrico.
 
-Covarianza de posición Rv=(0.10 grados en radianes)^2 I. Intensidad de torque W=diag([0.005,0.020,0.005]^2), en N² m² s. Para el diseño continuo se adopta Vc=Ts Rv como convención de promediado. Son supuestos, no mediciones. Semilla 20261128.
+| Eje | Motor | Reducción | Giro total reportado | Intervalo de simulación |
+|---|---|---:|---:|---:|
+| Base | NEMA 17 | 19:1 | 300° | [−150°, 150°] |
+| Hombro | NEMA 23 | 23:1 | 135° | [−67,5°, 67,5°] |
+| Codo | NEMA 17 | 19:1 | 270° | [−135°, 135°] |
 
-El predictor usa estimación a priori: xhat[k+1]=Ad xhat[k]+Bd du_aplicado[k]+Ld(y[k]-q0-C xhat[k]). No intercambiar Ld con la ganancia de corrección actual. Arranca con xhat=0 en coordenadas de desviación; la perturbación inicial es desconocida para él.
-
-Límites SUPUESTOS de torque total: [0.30,3.00,0.60] N m. No se agregan integradores a LQR/LQG. Un cambio de carga puede dejar error estacionario. Los prefiltros eliminan error constante solo en el modelo lineal nominal.
-
-## Simulaciones
-
-12 casos: regulación no lineal PID/LQR/LQG, los tres con ruido, trayectoria amplia de 38.27 s con los tres, regulación lineal LQR/LQG y trayectoria LQG nominal 60 g con planta 80 g. El LQR ideal recibe todos los estados exactos; LQG y PID usan posiciones. Las saturaciones de arranque del LQG se conservan.
-
-La prueba con ruido añade por transición un incremento de estado gaussiano Qwd y ruido de medición Rv. En la planta no lineal es una aproximación aditiva basada en la linealización. MATLAB carga la misma secuencia numérica guardada en datos_referencia/ruidos.csv.
-
-El PID + G es el del paso 7 con su referencia de velocidad original. No se retoca para favorecer el LQR. El seguimiento amplio revela las limitaciones de un regulador local con precompensador estático; no se declara superioridad universal de ningún controlador.
-
-## Archivos de datos
-
-- datos_referencia/: cuatro CSV originales del paso 5 sin cambios, más ruidos.csv.
-- resultados_python/: 12 CSV temporales, dos CSV frecuenciales.
-- verificacion/resultados.json: matrices, covarianzas, ganancias, verificaciones y métricas con precisión completa.
-- figuras/: cinco figuras en PDF vectorial y PNG.
-
-Los CSV temporales tienen 28 columnas: tiempo; estado real 6; estimación 6; referencia de posición 3; error de posición 3; torque total saturado 3; banderas de saturación 3; medición 3. Tiempo en s, posiciones en rad, velocidades en rad/s y torque en N m. MATLAB exporta el mismo orden sin cabecera.
-
-Los CSV frecuenciales tienen omega [rad/s], tres valores singulares del lazo, tres de S, tres de T; las singularidades se guardan en magnitud lineal. Los gráficos muestran 20 log10 en dB.
-
-ruidos.csv: tiempo; ruido de posición n1,n2,n3 [rad]; incremento de estado wq1,wq2,wq3 [rad], wv1,wv2,wv3 [rad/s]. Se usa la fila k para la medición k y la transición k a k+1. No son registros físicos.
-
-## Comprobaciones
-
-Jacobianos independientes, controlabilidad/observabilidad, CARE/DARE, polos continuos/discretos, prefiltros, S+T=I, refinamiento RK4 y comparación Monte Carlo de covarianza del predictor. Los máximos Ms/Mt son aproximaciones sobre una malla: el Mt observado en su extremo inferior no se declara resonancia ni norma H-infinito certificada.
-
-Fuentes: documentos del proyecto y documentación oficial de MathWorks lqr, dlqr, kalman y loopsens, citadas en el informe. La rutina de sensibilidad usa SVD directamente.
+Los tres ejes usan drivers TMC2209 en el montaje reportado. La [guía de implementación](../implementacion/README.md) registra las diferencias entre los parámetros del montaje y los de las revisiones del código.

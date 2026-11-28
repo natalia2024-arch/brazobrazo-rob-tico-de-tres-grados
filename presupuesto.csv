@@ -1,0 +1,11 @@
+﻿Partida,Cantidad,Unidad,Precio_unitario_PEN,Subtotal_PEN,Criterio,URL,Consulta
+Motor NEMA23,1,unidad,120.000000,120.000000,Referencia comercial,https://naylampmechatronics.com/motores-pap-steppers/1134-motor-pap-stepper-nema23-23hd56001y-21b.html,2026-11-27
+Motor NEMA17,2,unidad,50.000000,100.000000,Referencia comercial,https://mtlab.pe/producto/motor-paso-a-paso-nema-17-modelo-17hs4401s/,2026-11-27
+Driver TMC2209,3,unidad,35.00,105.00,Referencia comercial,https://naylampmechatronics.com/driver-pap-stepper/1388-driver-pap-tmc2209-2a-rms.html,2026-11-28
+STM32 Blackpill F411,1,unidad,45.000000,45.000000,Referencia comercial de placa,https://www.teslaelectronic.com.pe/producto/tarjeta-blackpill-stm32f411ceu6/,2026-11-27
+Encoder AS5600,3,unidad,20.00,60.00,Referencia de encoder I2C del firmware,https://mtlab.pe/producto/encoder-magnetico-as5600-12-bits-3-3v/,2026-11-28
+SG90,1,unidad,12.000000,12.000000,Referencia comercial,https://www.teslaelectronic.com.pe/producto/micro-servo-sg-90/,2026-11-27
+PLA,1,rollo,70.000000,70.000000,Valor indicado por el equipo,,2026-11-27
+Aluminio asignado,1,metro,12.751678,12.751678,Prorrateo de barra 2.98m a S/38; alternativa a compra completa,https://elcaribe.pe/herramientas/1539-regla-de-aluminio-3-x-1-x-3-metros-298mt-x-100-mm-comercial,2026-11-27
+Fuente 12V clase 100W,1,unidad,70.000000,70.000000,Referencia de costo de una fuente comercial,https://naylampmechatronics.com/fuentes-switching-ac-dc/625-fuente-de-alimentacion-conmutada-acdc-100w-12v-8a-wode.html,2026-11-27
+Aluminio compra completa,1,barra 2.98m,38.000000,38.000000,Escenario alternativo al metro asignado,https://elcaribe.pe/herramientas/1539-regla-de-aluminio-3-x-1-x-3-metros-298mt-x-100-mm-comercial,2026-11-27
