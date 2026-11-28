@@ -1,0 +1,111 @@
+{
+  "simbolico": {
+    "identidades_radial_planar_y_proyecciones": true,
+    "determinante_jacobiano": true
+  },
+  "semilla": 20261128,
+  "posturas_aleatorias": 2000,
+  "escenarios": 8,
+  "soluciones_aceptadas_comprobadas": 3342,
+  "error_max_posicion_m": 1.7554167342883506e-16,
+  "error_max_recuperacion_rad": 3.142129304582119e-12,
+  "pruebas_especificas": [
+    {
+      "prueba": "rechazo_region_radial",
+      "superada": true
+    },
+    {
+      "prueba": "rechazo_exceso_longitud",
+      "superada": true
+    },
+    {
+      "prueba": "cuatro_ramas_genericas",
+      "superada": true
+    },
+    {
+      "prueba": "dos_ramas_dentro_limites",
+      "superada": true
+    },
+    {
+      "prueba": "una_rama_con_orientacion_original",
+      "superada": true
+    },
+    {
+      "prueba": "rechazo_orientacion_incompatible",
+      "superada": true
+    },
+    {
+      "prueba": "extension_ramas_fusionadas",
+      "superada": true
+    },
+    {
+      "prueba": "frontera_interna_planar",
+      "superada": true
+    },
+    {
+      "prueba": "codo_plegado_fuera_limites",
+      "superada": true
+    },
+    {
+      "prueba": "tangencia_radial_d_no_nulo",
+      "superada": true
+    },
+    {
+      "prueba": "familia_base_libre_d_cero",
+      "superada": true
+    },
+    {
+      "prueba": "familia_base_libre_con_orientacion",
+      "superada": true
+    },
+    {
+      "prueba": "equivalentes_dos_pi_en_intervalos",
+      "superada": true
+    },
+    {
+      "prueba": "familia_hombro_excepcional_detectada",
+      "superada": true
+    }
+  ],
+  "ejemplo_objetivo_mm": [
+    295.88598067636565,
+    101.30862306800636,
+    97.66749999999998
+  ],
+  "ejemplo_ramas": [
+    {
+      "rama": 1,
+      "q1_deg": 20.0,
+      "q2_deg": 30.000000000000004,
+      "q3_deg": -60.00000000000001,
+      "dentro_limites": true,
+      "error_pos_m": 1.962615573354719e-17
+    },
+    {
+      "rama": 2,
+      "q1_deg": 20.0,
+      "q2_deg": -30.195144266883844,
+      "q3_deg": 60.00000000000001,
+      "dentro_limites": true,
+      "error_pos_m": 1.962615573354719e-17
+    },
+    {
+      "rama": 3,
+      "q1_deg": -162.19854096701144,
+      "q2_deg": -149.80485573311614,
+      "q3_deg": -60.00000000000001,
+      "dentro_limites": false,
+      "error_pos_m": 1.3947004136484323e-16
+    },
+    {
+      "rama": 4,
+      "q1_deg": -162.19854096701144,
+      "q2_deg": 149.99999999999997,
+      "q3_deg": 60.00000000000001,
+      "dentro_limites": false,
+      "error_pos_m": 1.7826341206873999e-16
+    }
+  ],
+  "matlab_ejecutado": false,
+  "alcance": "Consistencia del modelo propuesto; no validacion experimental."
+}
