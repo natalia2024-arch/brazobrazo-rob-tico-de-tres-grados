@@ -1,43 +1,57 @@
-# Paso 7: diseño y comparación PI/PID para el brazo 3R
+# Paso 8: LQR, Kalman y LQG del manipulador 3R
+
+Autores: Claudio Paolo Gonzales Lazo; Rodrigo Mormontoy Ruelas; Natalia Siqueira Moraes; Jesus Mauricio Zamata Yquiapaza. UCSP, Control de Manipuladores Robóticos. Docente: Juan Carlos Cutipa.
 
 ## Abrir
 
-- Overleaf: subir ZIP, compilar main.tex con pdfLaTeX.
-- MATLAB: carpeta actual matlab/, ejecutar demo_paso7 y verificar_paso7.
-- Python: ejecutar `python verificacion/simular_python.py`. Requiere NumPy, SciPy y Matplotlib.
+- Overleaf: subir el ZIP, seleccionar main.tex, compilar con pdfLaTeX.
+- MATLAB: abrir matlab/, ejecutar demo_paso8 y verificar_paso8. Requiere Control System Toolbox. No requiere Robust Control Toolbox.
+- Para solo base/hombro con codo ideal fijo: demo_paso8_2gdl. La reducción conserva la masa de los cuerpos y reduce M antes de invertir.
+- Python: `python verificacion/lqg_python.py`. Requiere NumPy, SciPy y Matplotlib.
 
-## Qué se compara
+MATLAB y Simulink NO se ejecutaron durante la preparación. Las cifras, matrices y figuras publicadas se calcularon en Python. No se entrega un .slx en este módulo.
 
-PI + gravedad, PID sin gravedad, PID + gravedad. Las tres leyes usan iguales Kp y Ki. Una prueba adicional usa PID + G nominal de 60 g sobre una planta con 80 g, sin retocar ganancias.
+## Diseño
 
-Kp = [2.131119974848; 2.732690445696; 0.503570445696]
-Ki = [2.841493299797; 3.643587260928; 0.671427260928]
-Kd = [0.399584995284; 0.512379458568; 0.094419458568]
+Estado [q1,q2,q3,v1,v2,v3]; sensores de posición C=[I,0]; torque ARTICULAR en N m. Ángulos en radianes.
 
-Entradas en radianes y segundos, salida en torque ARTICULAR N m. Ts=10 ms; filtro de velocidad estimada 30 ms; anti-windup por retrocálculo Tt=0.20 s. Límites SUPUESTOS [0.30,3.00,0.60] N m.
+Equilibrio q0=[0,45,-90] grados; tau0=[0,1.3812645123,0.2637593193] N m.
 
-Las ganancias se obtienen por coincidencia de coeficientes con polos -8,-8,-2 en tres aproximaciones diagonales; se verifica además el modelo acoplado. El diseño ideal no incluye el filtro: el mapa muestreado completo se comprueba por separado.
+Modelo no lineal de barras ilustrativas del paso 6: m2=1.070 kg, m3=0.300 kg, J0 supuesto 0.0005 kg m², carga nominal 60 g constante. No incorpora identificación de inercia de motores/transmisión, fricción, holguras ni ruido real del encoder. Los datos CAD aún no están asignados por cuerpo. No copiar estos torques directamente a STEP/DIR.
 
-## Límites de interpretación
+Diseño CONTINUO: LQR mediante CARE; Kalman-Bucy mediante CARE dual. Gn(s)K(s), sensibilidad S y complemento T se analizan con las ganancias continuas F,L.
 
-Se conserva la distribución de barras del paso 6: masas informadas 1.070/0.300 kg, distribución y reparto dinámico supuestos; J0=0.0005 kg m² supuesto, Bv=0. El pedestal completo no se toma como masa móvil. La carga de 60/80 g es constante por ensayo, no cambia con la garra. No es un modelo identificado del prototipo.
+Diseño DISCRETO de 10 ms: planta ZOH exacta; LQR mediante DARE con Qd=Ts Qx y Rd=Ts Ru (costo discreto elegido, no costo continuo exacto); Kalman predictor con proceso Qwd calculado por integral exacta del modelo lineal. Las simulaciones comparativas usan Fd,Ld,Nd, no F,L.
 
-Sin fricción y con compensación de gravedad, un PI de posición puro no estabiliza el doble integrador: su cúbica no tiene término s². La comparación PI se detiene al salir de límites articulares, no se recortan posiciones. Sus métricas truncadas no se comparan con las medias de un ciclo completo.
+Covarianza de posición Rv=(0.10 grados en radianes)^2 I. Intensidad de torque W=diag([0.005,0.020,0.005]^2), en N² m² s. Para el diseño continuo se adopta Vc=Ts Rv como convención de promediado. Son supuestos, no mediciones. Semilla 20261128.
 
-No se ejecutó MATLAB ni Simulink aquí. Las cifras y figuras del informe son de la reproducción Python, con verificación de polos, mapa discreto, saturación y refinamiento RK4. No hay archivo .slx en este paso ni código de mando a hardware.
+El predictor usa estimación a priori: xhat[k+1]=Ad xhat[k]+Bd du_aplicado[k]+Ld(y[k]-q0-C xhat[k]). No intercambiar Ld con la ganancia de corrección actual. Arranca con xhat=0 en coordenadas de desviación; la perturbación inicial es desconocida para él.
 
-No copiar estas ganancias como si fueran ganancias de salida STEP/DIR. Debe identificarse la arquitectura real (posición/velocidad/corriente), las unidades de salida y el acondicionamiento de encoders antes de diseñar su conversión. La formulación es de torque ideal.
+Límites SUPUESTOS de torque total: [0.30,3.00,0.60] N m. No se agregan integradores a LQR/LQG. Un cambio de carga puede dejar error estacionario. Los prefiltros eliminan error constante solo en el modelo lineal nominal.
 
-## Datos
+## Simulaciones
 
-`datos_referencia/`: cuatro CSV del paso 5, sin cambios. Trayectoria 38.27 s, 3828 muestras.
+12 casos: regulación no lineal PID/LQR/LQG, los tres con ruido, trayectoria amplia de 38.27 s con los tres, regulación lineal LQR/LQG y trayectoria LQG nominal 60 g con planta 80 g. El LQR ideal recibe todos los estados exactos; LQG y PID usan posiciones. Las saturaciones de arranque del LQG se conservan.
 
-`resultados_python/`: PI_G.csv (truncado), PID.csv, PID_G.csv, PID_G_80g.csv.
+La prueba con ruido añade por transición un incremento de estado gaussiano Qwd y ruido de medición Rv. En la planta no lineal es una aproximación aditiva basada en la linealización. MATLAB carga la misma secuencia numérica guardada en datos_referencia/ruidos.csv.
 
-28 columnas, con cabecera Python; MATLAB escribe las mismas columnas sin cabecera:
+El PID + G es el del paso 7 con su referencia de velocidad original. No se retoca para favorecer el LQR. El seguimiento amplio revela las limitaciones de un regulador local con precompensador estático; no se declara superioridad universal de ningún controlador.
 
-1 tiempo [s]; 2–4 q [rad]; 5–7 qd [rad/s]; 8–10 referencia q [rad]; 11–13 error [rad]; 14–16 torque saturado [N m]; 17–19 torque previo a saturación [N m]; 20–22 integral z [rad s]; 23–25 velocidad estimada filtrada [rad/s]; 26–28 indicador de saturación.
+## Archivos de datos
 
-`verificacion/resultados.json`: ganancias, polos, métricas y refinamiento. `figuras/`: PDF vectorial y PNG. Los CSV no son mediciones de encoders.
+- datos_referencia/: cuatro CSV originales del paso 5 sin cambios, más ruidos.csv.
+- resultados_python/: 12 CSV temporales, dos CSV frecuenciales.
+- verificacion/resultados.json: matrices, covarianzas, ganancias, verificaciones y métricas con precisión completa.
+- figuras/: cinco figuras en PDF vectorial y PNG.
 
-Autoría: Claudio Paolo Gonzales Lazo, Rodrigo Mormontoy Ruelas, Natalia Siqueira Moraes y Jesus Mauricio Zamata Yquiapaza. UCSP, Control de Manipuladores Robóticos. Docente: Juan Carlos Cutipa.
+Los CSV temporales tienen 28 columnas: tiempo; estado real 6; estimación 6; referencia de posición 3; error de posición 3; torque total saturado 3; banderas de saturación 3; medición 3. Tiempo en s, posiciones en rad, velocidades en rad/s y torque en N m. MATLAB exporta el mismo orden sin cabecera.
+
+Los CSV frecuenciales tienen omega [rad/s], tres valores singulares del lazo, tres de S, tres de T; las singularidades se guardan en magnitud lineal. Los gráficos muestran 20 log10 en dB.
+
+ruidos.csv: tiempo; ruido de posición n1,n2,n3 [rad]; incremento de estado wq1,wq2,wq3 [rad], wv1,wv2,wv3 [rad/s]. Se usa la fila k para la medición k y la transición k a k+1. No son registros físicos.
+
+## Comprobaciones
+
+Jacobianos independientes, controlabilidad/observabilidad, CARE/DARE, polos continuos/discretos, prefiltros, S+T=I, refinamiento RK4 y comparación Monte Carlo de covarianza del predictor. Los máximos Ms/Mt son aproximaciones sobre una malla: el Mt observado en su extremo inferior no se declara resonancia ni norma H-infinito certificada.
+
+Fuentes: documentos del proyecto y documentación oficial de MathWorks lqr, dlqr, kalman y loopsens, citadas en el informe. La rutina de sensibilidad usa SVD directamente.
