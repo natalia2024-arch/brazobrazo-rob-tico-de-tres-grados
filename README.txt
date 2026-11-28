@@ -1,30 +1,43 @@
-PASO 1 - DEFINICION GEOMETRICA Y FICHA DE PARAMETROS
+PASO 2 - MARCOS, DENAVIT-HARTENBERG Y CINEMATICA DIRECTA
 
-Para Overleaf: importar el ZIP y compilar main.tex con pdfLaTeX.
-El proyecto incluye las imagenes CAD originales, los esquemas editables en TikZ,
-la seccion en secciones/paso1.tex y una copia del PDF compilado.
+OVERLEAF
+Importar el ZIP, seleccionar main.tex y compilar con pdfLaTeX.
+La seccion reutilizable esta en secciones/paso2.tex.
+Este archivo se entrega como continuacion independiente del Paso 1.
+Para integrarlo en el informe general, adaptar numeracion y bibliografia.
 
-Para integrar la seccion en otro informe: copiar figuras/ y secciones/,
-adaptar los paquetes del preambulo y usar \input{secciones/paso1}.
-Los encabezados y autores pertenecen a main.tex y se pueden sustituir por
-la caratula del informe final. La bibliografia esta al final de la seccion;
-integrarla en la bibliografia general al ensamblar el informe completo.
+MATLAB
+Abrir la carpeta matlab/ y ejecutar verificar_paso2.
+El script prueba los cuatro escenarios de signos de desplazamiento.
+Las funciones no requieren toolboxes especializados y no envian comandos al robot.
+No se ha ejecutado MATLAB/Octave en este entorno. Las formulas fueron comprobadas
+independientemente en Python/SymPy y en 1000 configuraciones numericas.
 
-ALCANCE
-Este entregable cubre el esquema, la postura cero propuesta, los parametros,
-la procedencia de los datos y el estado comunicado del prototipo.
-El paso 2 es la asignacion de marcos D-H y la cinematica directa.
+ARCHIVOS DE VERIFICACION
+verificacion/verificar_python.py: comprobacion reproducible y figura de marcos.
+Requiere numpy, sympy, matplotlib. Ejecutar desde cualquier carpeta.
+verificacion/resultados.json: resultados reales de la comprobacion en Python.
+verificacion/casos_numericos.csv: 20 casos, cinco por combinacion de signos.
 
-HIPOTESIS PRINCIPALES
-- Altura 98.2 mm adoptada como referencia de hombro; verificar correspondencia.
-- TCP provisional en la referencia acotada a 181.065 mm desde el codo.
-- Extremos angulares simetricos propuestos, no limites fisicos comprobados.
-- Masas de recipientes 60 y 80 g supuestas, incluyendo envase y tapa.
-- Direccion y signo de desplazamientos 38 y 32 mm pendientes de fijar.
-- Masas de conjuntos confirmadas: 880, 1070 y 300 g.
-- El conjunto de base tiene partes fijas: no asignar sus 880 g como masa movil.
-- Centros de masa e inercias CAD requieren asociacion y marcos inequívocos.
-- Configuracion actual: NEMA17/NEMA23/NEMA17, TMC2209, 19:1/23:1/19:1.
-- STEP/DIR en drivers e I2C en encoders, conforme al firmware recibido.
-- El firmware recibido aun contiene reducciones 1/21/1 y comentarios A4988.
-- No se declara validacion experimental del control realimentado.
+MODELO PROPUESTO Y SUPUESTOS
+Base vertical. Hombro y codo con ejes paralelos y positivos que elevan el brazo.
+Cero: extension horizontal en proyeccion hacia +x0.
+h=0.0982 m adoptado; a2=0.180 m como separacion perpendicular entre ejes.
+LT=0.181065 m a la referencia terminal marcada, sobre el eje del ultimo segmento.
+Hipotesis axial: los desplazamientos 38 y 32 mm estan en los ejes de hombro/codo.
+delta38 y delta32 son CON SIGNO respecto a +z1; d=delta38+delta32.
+Los signos se pasan explicitamente: ningun escenario se declara medido en el CAD.
+Si la direccion de alguno de los offsets no es axial, se debe modificar la cadena.
+Si 180 mm es una distancia 3D hombro-codo y el offset axial es 32 mm,
+se puede activar a2=sqrt(0.180^2-0.032^2)=0.1771327186 m.
+La postura cero de calculo no equivale al cero de arranque del firmware.
+Los extremos angulares son provisionales y no son limites fisicos certificados.
+
+EJEMPLO
+p = parametros_robot3r(1,-1,false);
+[T,info] = fk_robot3r([20;30;-60]*pi/180,p);
+T(1:3,4)*1000  devuelve milimetros.
+Este ejemplo adopta d=+6 mm solo para ilustrar un escenario.
+
+SIGUIENTE PASO
+Cinematica inversa con ramas, limites y verificacion por sustitucion en la directa.
