@@ -1,0 +1,10 @@
+id,nombre,tipo,inicio_s,fin_s,duracion_s,garra_ref,origen,destino
+1,Aproximacion origen,movimiento,0.0,4.38,4.38,0,0,1
+2,Descenso origen,movimiento,4.38,9.07,4.69,0,1,2
+3,Espera cierre,espera,9.07,10.07,1.0,1,2,2
+4,Elevacion origen,movimiento,10.07,14.76,4.69,1,2,3
+5,Traslado,movimiento,14.76,23.51,8.75,1,3,4
+6,Descenso entrega,movimiento,23.51,28.2,4.69,1,4,5
+7,Espera apertura,espera,28.2,29.2,1.0,0,5,5
+8,Retirada,movimiento,29.2,33.89,4.69,0,5,6
+9,Retorno,movimiento,33.89,38.27,4.38,0,6,7
