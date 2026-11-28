@@ -1,0 +1,18 @@
+# Entornos y cachés locales de Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Salidas de ejecución
+/resultados_generados/
+/simulink/resultados/
+/implementacion/interfaz/config_pinturas.json
+resultados_matlab/
+slprj/
+*.slxc
+*.asv
+*.autosave
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
