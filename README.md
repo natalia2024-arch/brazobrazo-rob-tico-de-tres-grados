@@ -1,63 +1,38 @@
-# Implementación en el prototipo
+# Modelo de Simulink del manipulador 3R
 
-## Interfaz de PC
+El archivo [robot3r_controles_s9.slx](robot3r_controles_s9.slx) es el modelo original del equipo, guardado en **R2026b**. Usa MATLAB, Simulink y Control System Toolbox. Mantén `datos/`, `modelo_base/`, `bloques/` y `referencias_python/` junto a los archivos `.m`.
 
-Abre una terminal en la raíz del repositorio con Python 3.12 y Tkinter disponibles.
+## Ejecutar desde esta carpeta
 
-```shell
-python -m pip install -r implementacion/interfaz/requirements.txt
-python implementacion/interfaz/interfaz_pinturas.py
+```matlab
+iniciar_robot
+validar_robot_s9
 ```
 
-La interfaz [Ordenador de Pinturas](interfaz/interfaz_pinturas.py) selecciona el puerto serie USB, envía objetivos en grados, ajusta ganancias y grafica la telemetría de los ejes. La configuración local, incluidas las poses que se guardan desde el programa, queda en `interfaz/config_pinturas.json`.
+`iniciar_robot` abre el modelo. La ejecución directa con **Run** carga el caso nominal tal como quedó guardado, con trayectoria de 38,27 s. `validar_robot_s9` contrasta las funciones de planta y control y ejecuta pruebas de 0,20 s en los tres modos. En una copia de trabajo sin el archivo `.slx`, `iniciar_robot` lo reconstruye a partir de los scripts y datos empaquetados.
 
-## Fuentes STM32
+Cada comando ejecuta un caso y exporta sus resultados.
 
-| Archivo | Función |
-|---|---|
-| [main_stm32_pulsos.c](firmware/main_stm32_pulsos.c) | Revisión con posición estimada mediante el conteo de pasos. |
-| [main_stm32_encoders.c](firmware/main_stm32_encoders.c) | Revisión con lectura AS5600, filtro y control de posición de los tres ejes. |
-| [fragmento_control.c](firmware/fragmento_control.c) | Extracto explicativo de la ley de control, para consulta. |
+```matlab
+salida = ejecutar_robot_s9('PID','trayectoria');
+salida = ejecutar_robot_s9('LQR','trayectoria');
+salida = ejecutar_robot_s9('LQG','trayectoria');
+comparacion = comparar_robot_s9('trayectoria');
+```
 
-Cada revisión completa se integra como `main.c` en su propio proyecto STM32 HAL. Para compilar se necesita el proyecto base de la placa con los archivos de inicio, CMSIS, HAL y USB Device CDC. El código usa `main.h`, `usb_device.h` y `usbd_cdc_if.h`. La revisión con encoders usa I²C con interrupciones y define los manejadores de eventos y errores I²C, además de `TIM3_IRQHandler`, así que el proyecto generado debe conservar una sola definición para cada manejador. Los archivos disponibles son las fuentes de aplicación, por lo que la configuración de CubeMX y el entorno del microcontrolador se completan al integrarlas.
+El escenario `regulacion` parte de una desviación inicial y mantiene una referencia constante. Los argumentos 3 y 4 activan el ruido de medición y la perturbación de torque, respectivamente.
 
-## Señales documentadas en la revisión con encoder
+```matlab
+salida = ejecutar_robot_s9('LQG','regulacion',true,true);
+[t,q] = extraer_robot_s9(salida,'q_real');
+plot(t,q*180/pi), grid on
+```
 
-| Eje | STEP | DIR | Encoder | SCL | SDA |
-|---|---|---|---|---|---|
-| Base | PA7 | PA6 | I²C1 | PB6 | PB7 |
-| Hombro | PA3 | PA4 | I²C2 | PB10 | PB3 |
-| Codo | PA2 | PA1 | I²C3 | PA8 | PB4 |
+## Datos y comparación
 
-La señal de habilitación se comparte en PA5 y es activa en bajo en el código. El LED de estado está en PC13. El AS5600 se configura con dirección I²C de siete bits `0x36`. Esta tabla transcribe la revisión del programa. Al generar el proyecto se cotejan la función alterna de cada pin, el reloj HSE y las interrupciones con la placa elegida.
+- `datos/referencias.csv` contiene las posiciones y velocidades de referencia. Los otros dos CSV aportan ruido de medición y perturbación de torque al modelo.
+- `referencias_python/` contiene las curvas nominales de Python que se usan para contrastar las corridas. `comparar_robot_s9` interpola las posiciones de Python al tiempo de Simulink y reporta diferencias máximas por controlador con un umbral de 0,10°.
+- `resultados/` se crea al ejecutar el modelo con los scripts. Guarda series CSV, estructuras MAT y la tabla comparativa.
+- La comparación punto a punto corresponde al caso nominal sin ruido. Simulink aplica la perturbación a la entrada de torque. Python aplica un incremento al estado en cada transición.
 
-### Parámetros de integración
-
-| Dato | Revisión C con encoder | Montaje 2.0 |
-|---|---|---|
-| Driver descrito en la cabecera | A4988 | TMC2209 |
-| Reducción base, hombro y codo | 1:1, 21:1, 1:1 | 19:1, 23:1, 19:1 |
-| Pasos por vuelta de motor | 3200, según el ajuste de micropasos en el código | Se determina con el microstepping real |
-| Límites del programa en grados | ±180°, ±90°, ±120° | Se calibra el cero y se fijan las cotas de la máquina montada |
-
-La revisión con conteo de pulsos usa una relación de 1:1 en los tres canales.
-
-El factor de conversión es **pasos por grado = pasos por vuelta de motor × reducción / 360**. Verifica la escala y el sentido de cada eje para ajustar `PASOS_REV`, `REDUCCION`, `SENTIDO`, `ENC_RELACION` y `ENC_SENTIDO` a tu montaje. Coordina `ANG_MIN` y `ANG_MAX` entre el STM32 y la interfaz. La revisión con encoders arranca con habilitación activa, de modo que la comprobación inicial del enlace y de los encoders se hace con la potencia de los motores desconectada.
-
-El código actualiza el control cada **10 ms**, aplica un filtro de referencia inicial de **0,30 s** y arranca como PI con `Kp = 3`, `Ki = 0,5` y `Kd = 0` en los tres canales. La salida se convierte en pasos STEP/DIR. La secuencia de simulación registra la orden `garra_ref`. El accionamiento PWM del SG90 se integra por separado.
-
-## Protocolo USB CDC
-
-Los mensajes son líneas de texto terminadas con salto de línea. Los índices 0, 1 y 2 corresponden a base, hombro y codo, respectivamente.
-
-| Mensaje | Acción |
-|---|---|
-| `R,a0,a1,a2` | Enviar referencias articulares en grados. |
-| `P,i,kp,ki,kd` | Cambiar ganancias del eje `i`. |
-| `F,tau` | Ajustar la constante de tiempo del filtro de referencia. |
-| `Z` | Fijar la posición actual como cero. |
-| `X` | Detener la trayectoria y mantener la posición actual. |
-| `E,1` / `E,0` | Habilitar / deshabilitar drivers. |
-| `D,ms,r0,y0,r1,y1,r2,y2` | Telemetría del STM32, con referencias y mediciones en grados. |
-
-El montaje y el código se describen en el [informe final](../docs/Informe_Final_Manipulador_3R.pdf). Las pruebas de PID con gravedad, LQR y LQG se realizaron sobre la planta simulada con entrada de torque.
+Los archivos y el modelo se revisaron como paquete. La ejecución de los comandos anteriores requiere una instalación con MATLAB y Simulink.
